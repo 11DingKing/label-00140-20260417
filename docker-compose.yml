@@ -1,0 +1,164 @@
+version: '3.8'
+
+services:
+  mysql:
+    build: ./database-mysql
+    container_name: yolov13-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: yolov13_db_pass
+      MYSQL_DATABASE: yolov13_detect
+      LANG: C.UTF-8
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - yolov13-net
+
+  redis:
+    image: redis:7-alpine
+    container_name: yolov13-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    networks:
+      - yolov13-net
+
+  backend:
+    build: ./backend
+    container_name: yolov13-backend
+    restart: unless-stopped
+    environment:
+      FLASK_ENV: production
+      FLASK_PORT: "8080"
+      DATABASE_URL: mysql+pymysql://root:yolov13_db_pass@mysql:3306/yolov13_detect?charset=utf8mb4
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/1
+      UPLOAD_FOLDER: /app/uploads
+      RESULT_FOLDER: /app/results
+      MODEL_FOLDER: /app/models
+      YOLO_MODEL_NAME: yolov13s
+      LOG_LEVEL: INFO
+      LANG: C.UTF-8
+    ports:
+      - "8080:8080"
+    volumes:
+      - uploads_data:/app/uploads
+      - results_data:/app/results
+      - models_data:/app/models
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - yolov13-net
+
+  celery-worker:
+    build: ./backend
+    container_name: yolov13-celery
+    restart: unless-stopped
+    command: celery -A celery_worker:celery_app worker --loglevel=info --concurrency=2
+    environment:
+      FLASK_ENV: production
+      DATABASE_URL: mysql+pymysql://root:yolov13_db_pass@mysql:3306/yolov13_detect?charset=utf8mb4
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/1
+      UPLOAD_FOLDER: /app/uploads
+      RESULT_FOLDER: /app/results
+      MODEL_FOLDER: /app/models
+      LANG: C.UTF-8
+    volumes:
+      - uploads_data:/app/uploads
+      - results_data:/app/results
+      - models_data:/app/models
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - yolov13-net
+
+  # 定时调度器：每 6 小时触发一次模型自动更新检查（beat_schedule 定义于 celery_worker.py）
+  celery-beat:
+    build: ./backend
+    container_name: yolov13-celery-beat
+    restart: unless-stopped
+    command: celery -A celery_worker:celery_app beat --loglevel=info --scheduler celery.beat:PersistentScheduler
+    environment:
+      FLASK_ENV: production
+      DATABASE_URL: mysql+pymysql://root:yolov13_db_pass@mysql:3306/yolov13_detect?charset=utf8mb4
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/1
+      UPLOAD_FOLDER: /app/uploads
+      RESULT_FOLDER: /app/results
+      MODEL_FOLDER: /app/models
+      LANG: C.UTF-8
+    volumes:
+      - uploads_data:/app/uploads
+      - results_data:/app/results
+      - models_data:/app/models
+      - beat_schedule_data:/app/celerybeat
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - yolov13-net
+
+  frontend:
+    build: ./frontend-user
+    container_name: yolov13-frontend
+    ports:
+      - "8081:80"
+    depends_on:
+      - backend
+    networks:
+      - yolov13-net
+
+  # 定期备份：每 24 小时自动执行一次，符合「实现定期备份机制」要求；备份保留 30 天
+  db-backup:
+    image: mysql:8.0
+    container_name: yolov13-db-backup
+    entrypoint: /bin/sh
+    command: >
+      -c "while true; do
+        echo \"[$(date)] 开始定期备份...\";
+        mysqldump -h mysql -u root -pyolov13_db_pass --single-transaction --routines --triggers yolov13_detect | gzip > /backups/yolov13_detect_$$(date +%Y%m%d_%H%M%S).sql.gz;
+        echo \"[$(date)] 备份完成\";
+        find /backups -name '*.sql.gz' -mtime +30 -delete;
+        sleep 86400;
+      done"
+    volumes:
+      - backup_data:/backups
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - yolov13-net
+
+volumes:
+  mysql_data:
+  redis_data:
+  uploads_data:
+  results_data:
+  models_data:
+  backup_data:
+  beat_schedule_data:
+
+networks:
+  yolov13-net:
+    driver: bridge

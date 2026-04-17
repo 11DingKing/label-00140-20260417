@@ -1,0 +1,31 @@
+{
+  "name": "yolov13-detect-frontend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "npx vite",
+    "build": "npx vue-tsc --noEmit && npx vite build",
+    "preview": "npx vite preview",
+    "lint": "npx eslint ."
+  },
+  "dependencies": {
+    "vue": "^3.5.13",
+    "vue-router": "^4.5.0",
+    "pinia": "^2.3.0",
+    "element-plus": "^2.9.1",
+    "@element-plus/icons-vue": "^2.3.1",
+    "axios": "^1.7.9",
+    "echarts": "^5.5.1",
+    "vue-echarts": "^7.0.3",
+    "file-saver": "^2.0.5"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^5.2.1",
+    "vite": "^6.0.5",
+    "vue-tsc": "^2.2.0",
+    "typescript": "~5.7.0",
+    "sass": "^1.83.0",
+    "@types/file-saver": "^2.0.7"
+  }
+}

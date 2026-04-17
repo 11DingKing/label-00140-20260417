@@ -1,0 +1,24 @@
+flask==3.1.0
+flask-sqlalchemy==3.1.1
+flask-migrate==4.0.7
+flask-jwt-extended==4.7.1
+flask-cors==5.0.0
+flask-limiter==3.8.0
+pymysql==1.1.1
+cryptography==43.0.3
+bcrypt==4.2.1
+celery==5.4.0
+redis==5.2.1
+gunicorn==23.0.0
+pillow==11.1.0
+opencv-python-headless==4.10.0.84
+numpy==1.26.4
+torch>=2.2.0
+huggingface-hub>=0.23.0
+# YOLOv13 官方实现由 iMoonLab（论文作者团队）维护，基于定制 ultralytics 分支（含 DSC3k2、Hyena 等专有模块）
+# 与 PyPI 上的 ultralytics 官方包不兼容，必须直接从官方仓库安装
+git+https://github.com/iMoonLab/yolov13.git
+pydantic==2.10.4
+marshmallow==3.23.2
+python-dotenv==1.0.1
+requests==2.32.3
